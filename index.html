@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Consulta de Produtos & Estiva</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen font-sans antialiased">
+
+  <div class="max-w-md mx-auto min-h-screen bg-white shadow-sm flex flex-col">
+
+    <!-- ================= TELA 1: LISTA E BUSCA ================= -->
+    <div id="tela-lista" class="flex-1 flex flex-col">
+      <header class="bg-slate-900 text-white p-5 sticky top-0 z-10 shadow-md">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h1 class="text-lg font-bold tracking-wide uppercase">Código / Produto</h1>
+            <p id="subtitulo-topo" class="text-xs text-slate-400">Selecione ou pesquise para ver a estiva</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="contador-produtos" class="text-xs bg-slate-800 text-slate-300 px-2.5 py-1 rounded-full font-medium">
+              ...
+            </span>
+            <button
+              id="btn-modo-gerenciar"
+              onclick="alternarModoGerenciar()"
+              class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition"
+            >
+              Gerenciar
+            </button>
+          </div>
+        </div>
+
+        <!-- Campo de Busca -->
+        <div class="relative">
+          <input
+            type="text"
+            id="input-busca"
+            placeholder="Pesquisar nome ou código..."
+            autocomplete="off"
+            class="w-full bg-slate-800 text-white placeholder-slate-400 text-base rounded-xl pl-10 pr-10 py-3 border border-slate-700 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+          />
+          <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <button
+            id="btn-limpar"
+            onclick="limparBusca()"
+            class="hidden absolute right-3 top-3 text-slate-400 hover:text-white p-0.5"
+            aria-label="Limpar busca"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Barra de Novo Produto (só aparece no modo gerenciar) -->
+        <div id="barra-novo-produto" class="hidden mt-3 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+          <span class="text-xs text-amber-300 font-medium">Modo edição ativo</span>
+          <button
+            onclick="abrirModalCadastro()"
+            class="bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition"
+          >
+            + Novo Produto
+          </button>
+        </div>
+      </header>
+
+      <main id="lista-container" class="p-4 space-y-3 flex-1">
+        <div id="loading" class="text-center py-12 text-slate-500">
+          <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900 mx-auto mb-3"></div>
+          <p class="text-sm">Carregando produtos...</p>
+        </div>
+      </main>
+    </div>
+
+    <!-- ================= TELA 2: DETALHES DO PRODUTO ================= -->
+    <div id="tela-detalhe" class="hidden flex-1 flex flex-col bg-slate-50">
+      <header class="bg-slate-900 text-white p-4 sticky top-0 z-10 shadow-md flex items-center justify-between">
+        <button
+          onclick="voltarParaLista()"
+          class="p-2 -ml-2 rounded-lg hover:bg-slate-800 active:bg-slate-700 transition flex items-center gap-1 text-sm font-medium"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+          </svg>
+          <span>Voltar</span>
+        </button>
+
+        <div id="acoes-detalhe" class="hidden flex items-center gap-2">
+          <button
+            id="btn-editar-detalhe"
+            class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition"
+          >
+            Editar
+          </button>
+          <button
+            id="btn-excluir-detalhe"
+            class="bg-red-600 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition"
+          >
+            Excluir
+          </button>
+        </div>
+      </header>
+
+      <main class="p-5 space-y-4 flex-1">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <span id="detalhe-codigo" class="inline-block text-xs font-bold uppercase tracking-wider bg-blue-100 text-blue-800 px-2.5 py-1 rounded-md mb-2">
+            CÓD: ---
+          </span>
+          <h2 id="detalhe-nome" class="text-xl font-extrabold text-slate-900 leading-snug">
+            Nome do Produto
+          </h2>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Cód. SIF</p>
+            <p id="detalhe-sif" class="text-2xl font-black text-slate-900 mt-0.5">----</p>
+          </div>
+          <div class="bg-emerald-50 text-emerald-700 p-3 rounded-xl">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center gap-2 mb-1.5">
+            <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+            </svg>
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Padrão Palete</p>
+          </div>
+          <p id="detalhe-palete" class="text-lg font-bold text-slate-900">
+            -- caixas
+          </p>
+        </div>
+
+        <div class="bg-amber-50 p-5 rounded-2xl border border-amber-200 shadow-sm">
+          <div class="flex items-center gap-2 mb-2">
+            <svg class="w-5 h-5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-800">Estivado / Carga</p>
+          </div>
+          <p id="detalhe-estiva" class="text-base font-medium text-slate-800 leading-relaxed whitespace-pre-line">
+            Observação da estivagem...
+          </p>
+        </div>
+      </main>
+    </div>
+
+  </div>
+
+  <!-- ================= MODAL CRIAR / EDITAR PRODUTO ================= -->
+  <div id="modal-form" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 shadow-xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-titulo" class="text-lg font-extrabold text-slate-900">Novo Produto</h3>
+        <button onclick="fecharModal()" class="text-slate-400 hover:text-slate-700 p-1">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-produto" onsubmit="salvarProduto(event)" class="space-y-3.5">
+        <input type="hidden" id="campo-id" />
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Código do Produto *</label>
+          <input
+            type="text"
+            id="campo-codigo"
+            required
+            placeholder="Ex: 1045"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-blue-600"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nome do Produto *</label>
+          <input
+            type="text"
+            id="campo-nome"
+            required
+            placeholder="Ex: Peito de Frango IQF 15kg"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-blue-600"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Cód. SIF *</label>
+          <input
+            type="text"
+            id="campo-sif"
+            required
+            placeholder="Ex: 1234"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-blue-600"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Padrão Palete *</label>
+          <input
+            type="text"
+            id="campo-palete"
+            required
+            placeholder="Ex: 60 caixas (10 lastros x 6)"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-blue-600"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Estivado / Observação da Carga *</label>
+          <textarea
+            id="campo-estiva"
+            rows="3"
+            required
+            placeholder="Ex: 3 paredes de 20 caixas e 2 filas de 15 caixas..."
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-blue-600"
+          ></textarea>
+        </div>
+
+        <div class="pt-2 flex gap-2.5">
+          <button
+            type="button"
+            onclick="fecharModal()"
+            class="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            id="btn-salvar-form"
+            class="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm"
+          >
+            Salvar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. COLE SUAS CREDENCIAIS DO SUPABASE:
+    const SUPABASE_URL = 'https://nsqynecpbfwynrrycfvx.supabase.co/rest/v1/';
+    const SUPABASE_ANON_KEY = 'sb_publishable_kNKwMjDxDGkoG4q2pv1tFQ_8bpdrlbN';
+
+    // 2. DEFINA SEU PIN PARA EDITAR / EXCLUIR PELO SITE (altere se quiser):
+    const PIN_GERENCIAR = '136900';
+    // =========================================================================
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let todosProdutos = [];
+    let modoGerenciar = false;
+    let produtoAtualId = null;
+
+    const telaLista = document.getElementById('tela-lista');
+    const telaDetalhe = document.getElementById('tela-detalhe');
+    const listaContainer = document.getElementById('lista-container');
+    const inputBusca = document.getElementById('input-busca');
+    const btnLimpar = document.getElementById('btn-limpar');
+    const contadorProdutos = document.getElementById('contador-produtos');
+    const btnModoGerenciar = document.getElementById('btn-modo-gerenciar');
+    const barraNovoProduto = document.getElementById('barra-novo-produto');
+    const subtituloTopo = document.getElementById('subtitulo-topo');
+    const acoesDetalhe = document.getElementById('acoes-detalhe');
+    const modalForm = document.getElementById('modal-form');
+
+    function alternarModoGerenciar() {
+      if (!modoGerenciar) {
+        const digitado = prompt('Digite o PIN de gerenciamento:');
+        if (digitado === null) return;
+        if (digitado !== PIN_GERENCIAR) {
+          alert('PIN incorreto.');
+          return;
+        }
+        modoGerenciar = true;
+      } else {
+        modoGerenciar = false;
+      }
+
+      atualizarInterfaceGerenciar();
+      filtrarERenderizar();
+    }
+
+    function atualizarInterfaceGerenciar() {
+      if (modoGerenciar) {
+        btnModoGerenciar.textContent = 'Sair';
+        btnModoGerenciar.className = 'text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 transition';
+        barraNovoProduto.classList.remove('hidden');
+        subtituloTopo.textContent = 'Toque para abrir, editar ou apagar';
+        acoesDetalhe.classList.remove('hidden');
+      } else {
+        btnModoGerenciar.textContent = 'Gerenciar';
+        btnModoGerenciar.className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition';
+        barraNovoProduto.classList.add('hidden');
+        subtituloTopo.textContent = 'Selecione ou pesquise para ver a estiva';
+        acoesDetalhe.classList.add('hidden');
+      }
+    }
+
+    async function carregarProdutos() {
+      try {
+        const { data, error } = await db
+          .from('produtos')
+          .select('*')
+          .order('nome', { ascending: true });
+
+        if (error) throw error;
+
+        todosProdutos = data || [];
+        filtrarERenderizar();
+      } catch (err) {
+        console.error('Erro ao buscar produtos:', err);
+        listaContainer.innerHTML = `
+          <div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl text-sm text-center">
+            <p class="font-bold mb-1">Erro ao conectar com o banco</p>
+            <p>Verifique a URL, a Key do Supabase e as políticas SQL.</p>
+          </div>
+        `;
+      }
+    }
+
+    function normalizarTexto(texto) {
+      return texto
+        .toString()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function filtrarERenderizar() {
+      const termo = normalizarTexto(inputBusca.value.trim());
+      btnLimpar.classList.toggle('hidden', termo.length === 0);
+
+      const filtrados = termo
+        ? todosProdutos.filter(p =>
+            normalizarTexto(p.nome).includes(termo) ||
+            normalizarTexto(p.codigo_produto).includes(termo)
+          )
+        : todosProdutos;
+
+      renderizarLista(filtrados);
+    }
+
+    function renderizarLista(produtos) {
+      contadorProdutos.textContent = `${produtos.length} itens`;
+
+      if (produtos.length === 0) {
+        listaContainer.innerHTML = `
+          <div class="text-center py-12 text-slate-400">
+            <p class="text-base font-medium">Nenhum produto encontrado</p>
+            <p class="text-xs mt-1">Tente buscar por outro nome ou código</p>
+          </div>
+        `;
+        return;
+      }
+
+      listaContainer.innerHTML = produtos.map(prod => `
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between gap-2">
+          <button
+            onclick="abrirProduto(${prod.id})"
+            class="text-left min-w-0 flex-1 active:opacity-75"
+          >
+            <span class="text-xs font-bold text-blue-600 uppercase tracking-wider">
+              Cód. ${escapeHtml(prod.codigo_produto)}
+            </span>
+            <p class="text-base font-bold text-slate-900 truncate mt-0.5">
+              ${escapeHtml(prod.nome)}
+            </p>
+          </button>
+
+          ${modoGerenciar ? `
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <button
+                onclick="abrirModalEditar(${prod.id})"
+                class="px-2.5 py-1.5 text-xs font-bold bg-amber-100 text-amber-900 hover:bg-amber-200 rounded-lg transition"
+              >
+                Editar
+              </button>
+              <button
+                onclick="excluirProduto(${prod.id})"
+                class="px-2.5 py-1.5 text-xs font-bold bg-red-100 text-red-700 hover:bg-red-200 rounded-lg transition"
+              >
+                Excluir
+              </button>
+            </div>
+          ` : `
+            <button onclick="abrirProduto(${prod.id})" class="p-1 text-slate-400 flex-shrink-0" aria-label="Abrir produto">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          `}
+        </div>
+      `).join('');
+    }
+
+    inputBusca.addEventListener('input', filtrarERenderizar);
+
+    function limparBusca() {
+      inputBusca.value = '';
+      filtrarERenderizar();
+      inputBusca.focus();
+    }
+
+    function abrirProduto(id) {
+      const produto = todosProdutos.find(p => p.id === id);
+      if (!produto) return;
+
+      produtoAtualId = produto.id;
+      document.getElementById('detalhe-codigo').textContent = `CÓD: ${produto.codigo_produto}`;
+      document.getElementById('detalhe-nome').textContent = produto.nome;
+      document.getElementById('detalhe-sif').textContent = produto.cod_sif;
+      document.getElementById('detalhe-palete').textContent = produto.padrao_palete;
+      document.getElementById('detalhe-estiva').textContent = produto.estivagem;
+
+      document.getElementById('btn-editar-detalhe').onclick = () => abrirModalEditar(produto.id);
+      document.getElementById('btn-excluir-detalhe').onclick = () => excluirProduto(produto.id, true);
+
+      atualizarInterfaceGerenciar();
+
+      telaLista.classList.add('hidden');
+      telaDetalhe.classList.remove('hidden');
+      window.scrollTo(0, 0);
+      history.pushState({ tela: 'detalhe' }, '');
+    }
+
+    function voltarParaLista() {
+      produtoAtualId = null;
+      telaDetalhe.classList.add('hidden');
+      telaLista.classList.remove('hidden');
+    }
+
+    window.addEventListener('popstate', () => {
+      if (!telaDetalhe.classList.contains('hidden')) {
+        voltarParaLista();
+      }
+    });
+
+    function abrirModalCadastro() {
+      document.getElementById('modal-titulo').textContent = 'Novo Produto';
+      document.getElementById('campo-id').value = '';
+      document.getElementById('campo-codigo').value = '';
+      document.getElementById('campo-nome').value = '';
+      document.getElementById('campo-sif').value = '';
+      document.getElementById('campo-palete').value = '';
+      document.getElementById('campo-estiva').value = '';
+      modalForm.classList.remove('hidden');
+    }
+
+    function abrirModalEditar(id) {
+      const produto = todosProdutos.find(p => p.id === id);
+      if (!produto) return;
+
+      document.getElementById('modal-titulo').textContent = 'Editar Produto / Estiva';
+      document.getElementById('campo-id').value = produto.id;
+      document.getElementById('campo-codigo').value = produto.codigo_produto;
+      document.getElementById('campo-nome').value = produto.nome;
+      document.getElementById('campo-sif').value = produto.cod_sif;
+      document.getElementById('campo-palete').value = produto.padrao_palete;
+      document.getElementById('campo-estiva').value = produto.estivagem;
+      modalForm.classList.remove('hidden');
+    }
+
+    function fecharModal() {
+      modalForm.classList.add('hidden');
+    }
+
+    async function salvarProduto(event) {
+      event.preventDefault();
+
+      const btnSalvar = document.getElementById('btn-salvar-form');
+      btnSalvar.disabled = true;
+      btnSalvar.textContent = 'Salvando...';
+
+      const id = document.getElementById('campo-id').value;
+      const payload = {
+        codigo_produto: document.getElementById('campo-codigo').value.trim(),
+        nome: document.getElementById('campo-nome').value.trim(),
+        cod_sif: document.getElementById('campo-sif').value.trim(),
+        padrao_palete: document.getElementById('campo-palete').value.trim(),
+        estivagem: document.getElementById('campo-estiva').value.trim()
+      };
+
+      try {
+        if (id) {
+          const { error } = await db.from('produtos').update(payload).eq('id', Number(id));
+          if (error) throw error;
+        } else {
+          const { error } = await db.from('produtos').insert([payload]);
+          if (error) throw error;
+        }
+
+        fecharModal();
+        await carregarProdutos();
+
+        // Se estava vendo os detalhes desse produto, atualiza a tela 2 na hora
+        if (id && Number(id) === produtoAtualId) {
+          abrirProduto(Number(id));
+        }
+      } catch (err) {
+        console.error('Erro ao salvar:', err);
+        alert('Não foi possível salvar. Verifique as políticas SQL no Supabase.');
+      } finally {
+        btnSalvar.disabled = false;
+        btnSalvar.textContent = 'Salvar';
+      }
+    }
+
+    async function excluirProduto(id, voltarApos = false) {
+      const produto = todosProdutos.find(p => p.id === id);
+      const nomeExibicao = produto ? produto.nome : 'este produto';
+
+      const confirmou = confirm(`Tem certeza que deseja apagar "${nomeExibicao}"?`);
+      if (!confirmou) return;
+
+      try {
+        const { error } = await db.from('produtos').delete().eq('id', id);
+        if (error) throw error;
+
+        await carregarProdutos();
+
+        if (voltarApos || produtoAtualId === id) {
+          voltarParaLista();
+        }
+      } catch (err) {
+        console.error('Erro ao excluir:', err);
+        alert('Não foi possível excluir. Verifique as políticas SQL no Supabase.');
+      }
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    carregarProdutos();
+  </script>
+</body>
+</html>
